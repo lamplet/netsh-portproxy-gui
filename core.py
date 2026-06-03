@@ -1,12 +1,16 @@
+import json
 import locale
+import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import datetime
 
 Rule = tuple[str, str, str, str, str]
 
 _RE_PROTO = re.compile(r"\b(ipv[46])\b", re.IGNORECASE)
+
+_LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "portproxy_log.json")
 
 
 @dataclass
@@ -20,12 +24,34 @@ class LogEntry:
 _cmd_log: list[LogEntry] = []
 
 
+def _save_log() -> None:
+    with open(_LOG_FILE, "w", encoding="utf-8") as f:
+        json.dump([asdict(e) for e in _cmd_log], f, ensure_ascii=False)
+
+
+def _load_log() -> None:
+    try:
+        with open(_LOG_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            _cmd_log.clear()
+            _cmd_log.extend(LogEntry(**d) for d in data)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+
+
+_load_log()
+
+
 def get_log() -> list[LogEntry]:
     return list(_cmd_log)
 
 
 def clear_log() -> None:
     _cmd_log.clear()
+    try:
+        os.remove(_LOG_FILE)
+    except FileNotFoundError:
+        pass
 
 
 def _try_decode(data: bytes | None) -> str:
@@ -61,8 +87,10 @@ def run_netsh(args: list[str]) -> str:
     if result.returncode != 0:
         msg = stderr.strip() or stdout.strip()
         _cmd_log.append(LogEntry(ts, full_cmd, False, msg))
+        _save_log()
         raise RuntimeError(msg)
     _cmd_log.append(LogEntry(ts, full_cmd, True, stdout.strip()))
+    _save_log()
     return stdout
 
 

@@ -47,6 +47,7 @@ class PortProxyGUI:
 
         self.tree: ttk.Treeview | None = None
         self.log_tree: ttk.Treeview | None = None
+        self._log_entry_map: dict[str, LogEntry] = {}
         self._setup_ui()
         self._refresh()
 
@@ -118,12 +119,14 @@ class PortProxyGUI:
     def _refresh_log(self) -> None:
         tree = self.log_tree
         assert tree is not None
+        self._log_entry_map.clear()
         for item in tree.get_children():
             tree.delete(item)
         for entry in get_log():
             status = "✓" if entry.success else "✗"
             detail = self._truncate(entry.detail)
-            tree.insert("", tk.END, values=(entry.timestamp, entry.command, status, detail))
+            iid = tree.insert("", tk.END, values=(entry.timestamp, entry.command, status, detail))
+            self._log_entry_map[iid] = entry
 
     def _show_log_detail(self) -> None:
         tree = self.log_tree
@@ -131,8 +134,8 @@ class PortProxyGUI:
         sel = tree.selection()
         if not sel:
             return
-        vals = tree.item(sel[0], "values")
-        if len(vals) < 4:
+        entry = self._log_entry_map.get(sel[0])
+        if not entry:
             return
 
         win = tk.Toplevel(self.root)
@@ -148,10 +151,10 @@ class PortProxyGUI:
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         text.config(yscrollcommand=scroll.set)
 
-        text.insert(tk.END, f"时间: {vals[0]}\n")
-        text.insert(tk.END, f"命令: {vals[1]}\n")
-        text.insert(tk.END, f"状态: {vals[2]}\n\n")
-        text.insert(tk.END, vals[3])
+        text.insert(tk.END, f"时间: {entry.timestamp}\n")
+        text.insert(tk.END, f"命令: {entry.command}\n")
+        text.insert(tk.END, f"状态: {"✓" if entry.success else "✗"}\n\n")
+        text.insert(tk.END, entry.detail)
 
         text.config(state=tk.DISABLED)
 
